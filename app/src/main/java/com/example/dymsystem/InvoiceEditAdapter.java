@@ -1,6 +1,9 @@
+
 package com.example.dymsystem;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -8,7 +11,9 @@ import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.List;
@@ -20,15 +25,22 @@ public class InvoiceEditAdapter
     private final Context context;
     private final List<InvoiceEditItem> items;
     private final Runnable onChanged;
+    private final OnEditClickListener onEditClickListener;
+
+    public interface OnEditClickListener {
+        void onEditClick(InvoiceEditItem item);
+    }
 
     public InvoiceEditAdapter(
             Context context,
             List<InvoiceEditItem> items,
-            Runnable onChanged
+            Runnable onChanged,
+            OnEditClickListener onEditClickListener
     ) {
         this.context = context;
         this.items = items;
         this.onChanged = onChanged;
+        this.onEditClickListener = onEditClickListener;
     }
 
     @NonNull
@@ -37,7 +49,6 @@ public class InvoiceEditAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-
         View view = LayoutInflater.from(context)
                 .inflate(
                         R.layout.item_cart,
@@ -54,8 +65,7 @@ public class InvoiceEditAdapter
             int position
     ) {
 
-        InvoiceEditItem item =
-                items.get(position);
+        InvoiceEditItem item = items.get(position);
 
         holder.textProductName.setText(
                 item.getProductName()
@@ -70,23 +80,34 @@ public class InvoiceEditAdapter
         );
 
         holder.textQuantity.setText(
-                String.valueOf(
-                        item.getQuantity()
-                )
+                String.valueOf(item.getQuantity())
         );
 
-        updateItemTotal(
-                holder,
-                item
-        );
+        updateItemTotal(holder, item);
 
+        // Редактирование товара
+        holder.buttonEdit.setOnClickListener(v -> {
+
+            int currentPosition =
+                    holder.getBindingAdapterPosition();
+
+            if (currentPosition == RecyclerView.NO_POSITION) {
+                return;
+            }
+
+            InvoiceEditItem currentItem =
+                    items.get(currentPosition);
+
+            onEditClickListener.onEditClick(currentItem);
+        });
+
+        // Уменьшение количества
         holder.buttonMinus.setOnClickListener(v -> {
 
             int currentPosition =
                     holder.getBindingAdapterPosition();
 
-            if (currentPosition ==
-                    RecyclerView.NO_POSITION) {
+            if (currentPosition == RecyclerView.NO_POSITION) {
                 return;
             }
 
@@ -99,21 +120,18 @@ public class InvoiceEditAdapter
                         currentItem.getQuantity() - 1
                 );
 
-                notifyItemChanged(
-                        currentPosition
-                );
-
+                notifyItemChanged(currentPosition);
                 onChanged.run();
             }
         });
 
+        // Увеличение количества
         holder.buttonPlus.setOnClickListener(v -> {
 
             int currentPosition =
                     holder.getBindingAdapterPosition();
 
-            if (currentPosition ==
-                    RecyclerView.NO_POSITION) {
+            if (currentPosition == RecyclerView.NO_POSITION) {
                 return;
             }
 
@@ -124,47 +142,41 @@ public class InvoiceEditAdapter
                     currentItem.getQuantity() + 1
             );
 
-            notifyItemChanged(
-                    currentPosition
-            );
-
+            notifyItemChanged(currentPosition);
             onChanged.run();
         });
 
+        // Удаление товара
         holder.buttonRemove.setOnClickListener(v -> {
 
             int currentPosition =
                     holder.getBindingAdapterPosition();
 
-            if (currentPosition ==
-                    RecyclerView.NO_POSITION) {
+            if (currentPosition == RecyclerView.NO_POSITION) {
                 return;
             }
 
             InvoiceEditItem currentItem =
                     items.get(currentPosition);
 
-            new androidx.appcompat.app.AlertDialog.Builder(context)
+            new AlertDialog.Builder(context)
                     .setTitle("Удалить товар?")
-                    .setMessage(
-                            currentItem.getProductName()
-                    )
-                    .setNegativeButton(
-                            "Отмена",
-                            null
-                    )
+                    .setMessage(currentItem.getProductName())
+                    .setNegativeButton("Отмена", null)
                     .setPositiveButton(
                             "Удалить",
                             (dialog, which) -> {
 
-                                items.remove(
-                                        currentPosition
-                                );
+                                int positionNow =
+                                        items.indexOf(currentItem);
 
-                                notifyItemRemoved(
-                                        currentPosition
-                                );
+                                if (positionNow == -1) {
+                                    return;
+                                }
 
+                                items.remove(positionNow);
+
+                                notifyItemRemoved(positionNow);
                                 onChanged.run();
                             }
                     )
@@ -202,6 +214,7 @@ public class InvoiceEditAdapter
         Button buttonMinus;
         Button buttonPlus;
 
+        ImageButton buttonEdit;
         ImageButton buttonRemove;
 
         public InvoiceEditViewHolder(
@@ -237,6 +250,11 @@ public class InvoiceEditAdapter
             buttonPlus =
                     itemView.findViewById(
                             R.id.buttonCartPlus
+                    );
+
+            buttonEdit =
+                    itemView.findViewById(
+                            R.id.buttonEditCartItem
                     );
 
             buttonRemove =

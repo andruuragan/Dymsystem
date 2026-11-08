@@ -1,12 +1,22 @@
+
 package com.example.dymsystem;
 
+import android.app.Activity;
+import android.content.ContentValues;
+import android.content.Intent;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -14,16 +24,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import android.text.Editable;
-import android.text.TextWatcher;
-import android.content.ContentValues;
-import android.content.Intent;
-import android.app.Activity;
-import android.widget.Button;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
-
-import androidx.appcompat.app.AlertDialog;
 
 public class InvoiceDetailsActivity extends AppCompatActivity {
 
@@ -38,23 +38,23 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
             new ArrayList<>();
 
     private InvoiceEditAdapter invoiceEditAdapter;
-    private ActivityResultLauncher<Intent> productSelectionLauncher;
 
+    private ActivityResultLauncher<Intent> productSelectionLauncher;
+    private ActivityResultLauncher<Intent> editItemLauncher;
+
+    private InvoiceEditItem editingItem;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        setContentView(
-                R.layout.activity_invoice_details
-        );
+        setContentView(R.layout.activity_invoice_details);
 
+        // Добавление товара
         productSelectionLauncher =
                 registerForActivityResult(
                         new ActivityResultContracts.StartActivityForResult(),
                         result -> {
-
-
 
                             if (result.getResultCode() != Activity.RESULT_OK) {
                                 return;
@@ -63,39 +63,29 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
                             Intent data = result.getData();
 
                             if (data == null) {
-
-
-
                                 return;
                             }
 
-                            int productId =
-                                    data.getIntExtra(
-                                            "product_id",
-                                            -1
-                                    );
+                            int productId = data.getIntExtra(
+                                    "product_id",
+                                    -1
+                            );
 
-                            String productName =
-                                    data.getStringExtra(
-                                            "product_name"
-                                    );
+                            String productName = data.getStringExtra(
+                                    "product_name"
+                            );
 
-                            double productPrice =
-                                    data.getDoubleExtra(
-                                            "product_price",
-                                            0
-                                    );
+                            double productPrice = data.getDoubleExtra(
+                                    "product_price",
+                                    0
+                            );
 
-                            int quantity =
-                                    data.getIntExtra(
-                                            "product_quantity",
-                                            1
-                                    );
+                            int quantity = data.getIntExtra(
+                                    "product_quantity",
+                                    1
+                            );
 
-
-
-                            if (productId == -1 ||
-                                    productName == null) {
+                            if (productId == -1 || productName == null) {
                                 return;
                             }
 
@@ -108,100 +98,124 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
                         }
                 );
 
+        // Результат редактирования товара
+        editItemLauncher =
+                registerForActivityResult(
+                        new ActivityResultContracts.StartActivityForResult(),
+                        result -> {
 
+                            if (result.getResultCode() != Activity.RESULT_OK
+                                    || result.getData() == null
+                                    || editingItem == null) {
 
-        ImageButton buttonBack =
-                findViewById(
-                        R.id.buttonBackInvoiceDetails
+                                editingItem = null;
+                                return;
+                            }
+
+                            Intent data = result.getData();
+
+                            String newName = data.getStringExtra(
+                                    EditCartItemActivity.EXTRA_NAME
+                            );
+
+                            double newPrice = data.getDoubleExtra(
+                                    EditCartItemActivity.EXTRA_PRICE,
+                                    editingItem.getPrice()
+                            );
+
+                            if (newName != null
+                                    && !newName.trim().isEmpty()
+                                    && newPrice >= 0
+                                    && !Double.isNaN(newPrice)
+                                    && !Double.isInfinite(newPrice)) {
+
+                                editingItem.setProductName(newName.trim());
+                                editingItem.setPrice(newPrice);
+
+                                invoiceEditAdapter.notifyDataSetChanged();
+
+                                updateInvoiceTotal();
+                            }
+
+                            editingItem = null;
+                        }
                 );
+
+        ImageButton buttonBack = findViewById(
+                R.id.buttonBackInvoiceDetails
+        );
 
         buttonBack.setOnClickListener(v -> finish());
 
-        invoiceId =
-                getIntent().getLongExtra(
-                        "invoice_id",
-                        -1
-                );
+        invoiceId = getIntent().getLongExtra(
+                "invoice_id",
+                -1
+        );
 
         if (invoiceId == -1) {
             finish();
             return;
         }
 
-        editInvoiceClient =
-                findViewById(
-                        R.id.editInvoiceClient
-                );
+        editInvoiceClient = findViewById(
+                R.id.editInvoiceClient
+        );
 
-        editInvoiceName =
-                findViewById(
-                        R.id.editInvoiceName
-                );
+        editInvoiceName = findViewById(
+                R.id.editInvoiceName
+        );
 
-        editInvoiceDiscount =
-                findViewById(
-                        R.id.editInvoiceDiscount
-                );
+        editInvoiceDiscount = findViewById(
+                R.id.editInvoiceDiscount
+        );
 
-        textInvoiceTotalDetails =
-                findViewById(
-                        R.id.textInvoiceTotalDetails
-                );
+        textInvoiceTotalDetails = findViewById(
+                R.id.textInvoiceTotalDetails
+        );
 
-        RecyclerView recyclerInvoiceItems =
-                findViewById(
-                        R.id.recyclerInvoiceItems
-                );
+        RecyclerView recyclerInvoiceItems = findViewById(
+                R.id.recyclerInvoiceItems
+        );
 
         recyclerInvoiceItems.setLayoutManager(
                 new LinearLayoutManager(this)
         );
 
-        invoiceEditAdapter =
-                new InvoiceEditAdapter(
-                        this,
-                        invoiceItems,
-                        this::updateInvoiceTotal
-                );
-
-        recyclerInvoiceItems.setAdapter(
-                invoiceEditAdapter
+        invoiceEditAdapter = new InvoiceEditAdapter(
+                this,
+                invoiceItems,
+                this::updateInvoiceTotal,
+                this::openEditInvoiceItem
         );
+
+        recyclerInvoiceItems.setAdapter(invoiceEditAdapter);
 
         loadInvoice();
         loadInvoiceItems();
-        Button buttonClearInvoice =
-                findViewById(
-                        R.id.buttonClearInvoice
-                );
 
-        Button buttonSaveInvoice =
-                findViewById(
-                        R.id.buttonSaveInvoice
-                );
+        Button buttonClearInvoice = findViewById(
+                R.id.buttonClearInvoice
+        );
 
-        Button buttonAddInvoiceProduct =
-                findViewById(
-                        R.id.buttonAddInvoiceProduct
-                );
+        Button buttonSaveInvoice = findViewById(
+                R.id.buttonSaveInvoice
+        );
+
+        Button buttonAddInvoiceProduct = findViewById(
+                R.id.buttonAddInvoiceProduct
+        );
 
         buttonAddInvoiceProduct.setOnClickListener(v -> {
 
-            Intent intent =
-                    new Intent(
-                            InvoiceDetailsActivity.this,
-                            ProductSelectionActivity.class
-                    );
-
-            intent.putExtra(
-                    "invoice_edit_mode",
-                    true
+            Intent intent = new Intent(
+                    InvoiceDetailsActivity.this,
+                    ProductSelectionActivity.class
             );
+
+            intent.putExtra("invoice_edit_mode", true);
 
             productSelectionLauncher.launch(intent);
         });
-
-
 
         buttonClearInvoice.setOnClickListener(v -> {
 
@@ -235,9 +249,7 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
 
                 new AlertDialog.Builder(this)
                         .setTitle("Нет товаров")
-                        .setMessage(
-                                "Добавьте хотя бы один товар."
-                        )
+                        .setMessage("Добавьте хотя бы один товар.")
                         .setPositiveButton("OK", null)
                         .show();
 
@@ -270,13 +282,35 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
                     }
 
                     @Override
-                    public void afterTextChanged(
-                            Editable s
-                    ) {
+                    public void afterTextChanged(Editable s) {
                     }
                 }
         );
     }
+
+    // Открытие редактора выбранного товара
+    private void openEditInvoiceItem(InvoiceEditItem item) {
+
+        editingItem = item;
+
+        Intent intent = new Intent(
+                this,
+                EditCartItemActivity.class
+        );
+
+        intent.putExtra(
+                EditCartItemActivity.EXTRA_NAME,
+                item.getProductName()
+        );
+
+        intent.putExtra(
+                EditCartItemActivity.EXTRA_PRICE,
+                item.getPrice()
+        );
+
+        editItemLauncher.launch(intent);
+    }
+
     private void addProductToInvoice(
             long productId,
             String productName,
@@ -284,12 +318,9 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
             int quantity
     ) {
 
-
-        // Если такой товар уже есть — увеличиваем количество
         for (int i = 0; i < invoiceItems.size(); i++) {
 
-            InvoiceEditItem item =
-                    invoiceItems.get(i);
+            InvoiceEditItem item = invoiceItems.get(i);
 
             if (item.getProductId() == productId) {
 
@@ -305,14 +336,12 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
             }
         }
 
-        // Если товара ещё нет — добавляем новый
-        InvoiceEditItem newItem =
-                new InvoiceEditItem(
-                        productId,
-                        productName,
-                        productPrice,
-                        quantity
-                );
+        InvoiceEditItem newItem = new InvoiceEditItem(
+                productId,
+                productName,
+                productPrice,
+                quantity
+        );
 
         invoiceItems.add(newItem);
 
@@ -320,58 +349,44 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
 
         updateInvoiceTotal();
     }
+
     private void loadInvoice() {
 
-        InvoiceDbHelper dbHelper =
-                new InvoiceDbHelper(this);
+        InvoiceDbHelper dbHelper = new InvoiceDbHelper(this);
 
-        SQLiteDatabase db =
-                dbHelper.getReadableDatabase();
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
 
-        Cursor cursor =
-                db.query(
-                        "invoices",
-                        null,
-                        "id = ?",
-                        new String[]{
-                                String.valueOf(invoiceId)
-                        },
-                        null,
-                        null,
-                        null
-                );
+        Cursor cursor = db.query(
+                "invoices",
+                null,
+                "id = ?",
+                new String[]{
+                        String.valueOf(invoiceId)
+                },
+                null,
+                null,
+                null
+        );
 
         if (cursor.moveToFirst()) {
 
-            String client =
-                    cursor.getString(
-                            cursor.getColumnIndexOrThrow(
-                                    "client"
-                            )
-                    );
-
-            String name =
-                    cursor.getString(
-                            cursor.getColumnIndexOrThrow(
-                                    "name"
-                            )
-                    );
-
-            double discount =
-                    cursor.getDouble(
-                            cursor.getColumnIndexOrThrow(
-                                    "discount"
-                            )
-                    );
-
-            TextView title =
-                    findViewById(
-                            R.id.textInvoiceDetailsTitle
-                    );
-
-            title.setText(
-                    "Накладная №" + invoiceId
+            String client = cursor.getString(
+                    cursor.getColumnIndexOrThrow("client")
             );
+
+            String name = cursor.getString(
+                    cursor.getColumnIndexOrThrow("name")
+            );
+
+            double discount = cursor.getDouble(
+                    cursor.getColumnIndexOrThrow("discount")
+            );
+
+            TextView title = findViewById(
+                    R.id.textInvoiceDetailsTitle
+            );
+
+            title.setText("Накладная №" + invoiceId);
 
             if (client != null && !client.isEmpty()) {
                 editInvoiceClient.setText(client);
@@ -398,56 +413,41 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
 
     private void loadInvoiceItems() {
 
-        InvoiceDbHelper dbHelper =
-                new InvoiceDbHelper(this);
+        InvoiceDbHelper dbHelper = new InvoiceDbHelper(this);
 
-        SQLiteDatabase db =
-                dbHelper.getReadableDatabase();
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
 
-        Cursor cursor =
-                db.query(
-                        "invoice_items",
-                        null,
-                        "invoice_id = ?",
-                        new String[]{
-                                String.valueOf(invoiceId)
-                        },
-                        null,
-                        null,
-                        "id ASC"
-                );
+        Cursor cursor = db.query(
+                "invoice_items",
+                null,
+                "invoice_id = ?",
+                new String[]{
+                        String.valueOf(invoiceId)
+                },
+                null,
+                null,
+                "id ASC"
+        );
 
         invoiceItems.clear();
 
         while (cursor.moveToNext()) {
 
-            long productId =
-                    cursor.getLong(
-                            cursor.getColumnIndexOrThrow(
-                                    "product_id"
-                            )
-                    );
+            long productId = cursor.getLong(
+                    cursor.getColumnIndexOrThrow("product_id")
+            );
 
-            String productName =
-                    cursor.getString(
-                            cursor.getColumnIndexOrThrow(
-                                    "product_name"
-                            )
-                    );
+            String productName = cursor.getString(
+                    cursor.getColumnIndexOrThrow("product_name")
+            );
 
-            double price =
-                    cursor.getDouble(
-                            cursor.getColumnIndexOrThrow(
-                                    "price"
-                            )
-                    );
+            double price = cursor.getDouble(
+                    cursor.getColumnIndexOrThrow("price")
+            );
 
-            int quantity =
-                    cursor.getInt(
-                            cursor.getColumnIndexOrThrow(
-                                    "quantity"
-                            )
-                    );
+            int quantity = cursor.getInt(
+                    cursor.getColumnIndexOrThrow("quantity")
+            );
 
             invoiceItems.add(
                     new InvoiceEditItem(
@@ -477,25 +477,21 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
 
         double discount = 0;
 
-        String discountText =
-                editInvoiceDiscount.getText()
-                        .toString()
-                        .trim();
+        String discountText = editInvoiceDiscount.getText()
+                .toString()
+                .trim();
 
         if (!discountText.isEmpty()) {
             try {
-                discount =
-                        Double.parseDouble(
-                                discountText.replace(",", ".")
-                        );
+                discount = Double.parseDouble(
+                        discountText.replace(",", ".")
+                );
             } catch (NumberFormatException ignored) {
                 discount = 0;
             }
         }
 
-        double total =
-                subtotal -
-                        (subtotal * discount / 100.0);
+        double total = subtotal - (subtotal * discount / 100.0);
 
         textInvoiceTotalDetails.setText(
                 String.format(
@@ -505,6 +501,7 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
                 )
         );
     }
+
     private void saveAsNewInvoice() {
 
         double subtotal = 0;
@@ -515,35 +512,29 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
 
         double discount = 0;
 
-        String discountText =
-                editInvoiceDiscount.getText()
-                        .toString()
-                        .trim();
+        String discountText = editInvoiceDiscount.getText()
+                .toString()
+                .trim();
 
         if (!discountText.isEmpty()) {
             try {
-                discount =
-                        Double.parseDouble(
-                                discountText.replace(",", ".")
-                        );
+                discount = Double.parseDouble(
+                        discountText.replace(",", ".")
+                );
             } catch (NumberFormatException ignored) {
                 discount = 0;
             }
         }
 
-        double total =
-                subtotal -
-                        (subtotal * discount / 100.0);
+        double total = subtotal - (subtotal * discount / 100.0);
 
-        String client =
-                editInvoiceClient.getText()
-                        .toString()
-                        .trim();
+        String client = editInvoiceClient.getText()
+                .toString()
+                .trim();
 
-        String name =
-                editInvoiceName.getText()
-                        .toString()
-                        .trim();
+        String name = editInvoiceName.getText()
+                .toString()
+                .trim();
 
         if (client.isEmpty()) {
             client = null;
@@ -553,11 +544,9 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
             name = null;
         }
 
-        InvoiceDbHelper dbHelper =
-                new InvoiceDbHelper(this);
+        InvoiceDbHelper dbHelper = new InvoiceDbHelper(this);
 
-        SQLiteDatabase db =
-                dbHelper.getWritableDatabase();
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
 
         db.beginTransaction();
 
@@ -565,26 +554,18 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
 
         try {
 
-            // Если клиент указан — добавляем его в список клиентов,
-            // если такого клиента ещё нет.
             if (client != null) {
 
-                ContentValues clientValues =
-                        new ContentValues();
+                ContentValues clientValues = new ContentValues();
 
-                clientValues.put(
-                        "name",
-                        client
-                );
+                clientValues.put("name", client);
 
                 clientValues.put(
                         "created_at",
                         new java.text.SimpleDateFormat(
                                 "yyyy-MM-dd HH:mm:ss",
                                 Locale.getDefault()
-                        ).format(
-                                new java.util.Date()
-                        )
+                        ).format(new java.util.Date())
                 );
 
                 db.insertWithOnConflict(
@@ -595,95 +576,48 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
                 );
             }
 
-            // Создаём НОВУЮ накладную.
-            ContentValues invoiceValues =
-                    new ContentValues();
+            ContentValues invoiceValues = new ContentValues();
 
             invoiceValues.put(
                     "created_at",
                     new java.text.SimpleDateFormat(
                             "yyyy-MM-dd HH:mm:ss",
                             Locale.getDefault()
-                    ).format(
-                            new java.util.Date()
-                    )
+                    ).format(new java.util.Date())
             );
 
             if (client == null) {
                 invoiceValues.putNull("client");
             } else {
-                invoiceValues.put(
-                        "client",
-                        client
-                );
+                invoiceValues.put("client", client);
             }
 
             if (name == null) {
                 invoiceValues.putNull("name");
             } else {
-                invoiceValues.put(
-                        "name",
-                        name
-                );
+                invoiceValues.put("name", name);
             }
 
-            invoiceValues.put(
-                    "discount",
-                    discount
+            invoiceValues.put("discount", discount);
+            invoiceValues.put("subtotal", subtotal);
+            invoiceValues.put("total", total);
+
+            newInvoiceId = db.insertOrThrow(
+                    "invoices",
+                    null,
+                    invoiceValues
             );
 
-            invoiceValues.put(
-                    "subtotal",
-                    subtotal
-            );
-
-            invoiceValues.put(
-                    "total",
-                    total
-            );
-
-            newInvoiceId =
-                    db.insertOrThrow(
-                            "invoices",
-                            null,
-                            invoiceValues
-                    );
-
-            // Копируем товары в новую накладную.
             for (InvoiceEditItem item : invoiceItems) {
 
-                ContentValues itemValues =
-                        new ContentValues();
+                ContentValues itemValues = new ContentValues();
 
-                itemValues.put(
-                        "invoice_id",
-                        newInvoiceId
-                );
-
-                itemValues.put(
-                        "product_id",
-                        item.getProductId()
-                );
-
-                itemValues.put(
-                        "product_name",
-                        item.getProductName()
-                );
-
-                itemValues.put(
-                        "price",
-                        item.getPrice()
-                );
-
-                itemValues.put(
-                        "quantity",
-                        item.getQuantity()
-                );
-
-                itemValues.put(
-                        "total",
-                        item.getTotal()
-                );
+                itemValues.put("invoice_id", newInvoiceId);
+                itemValues.put("product_id", item.getProductId());
+                itemValues.put("product_name", item.getProductName());
+                itemValues.put("price", item.getPrice());
+                itemValues.put("quantity", item.getQuantity());
+                itemValues.put("total", item.getTotal());
 
                 db.insertOrThrow(
                         "invoice_items",
@@ -698,22 +632,22 @@ public class InvoiceDetailsActivity extends AppCompatActivity {
             db.endTransaction();
             db.close();
         }
+
         final long savedInvoiceId = newInvoiceId;
+
         new AlertDialog.Builder(this)
                 .setTitle("Сохранено")
                 .setMessage(
-                        "Создана новая накладная №" +
-                                savedInvoiceId
+                        "Создана новая накладная №" + savedInvoiceId
                 )
                 .setPositiveButton(
                         "Открыть",
                         (dialog, which) -> {
 
-                            Intent intent =
-                                    new Intent(
-                                            this,
-                                            InvoiceDetailsActivity.class
-                                    );
+                            Intent intent = new Intent(
+                                    this,
+                                    InvoiceDetailsActivity.class
+                            );
 
                             intent.putExtra(
                                     "invoice_id",
