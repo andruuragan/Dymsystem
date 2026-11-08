@@ -1,3 +1,4 @@
+
 package com.example.dymsystem;
 
 import java.util.ArrayList;
@@ -14,11 +15,9 @@ public class CartManager {
     }
 
     public static CartManager getInstance() {
-
         if (instance == null) {
             instance = new CartManager();
         }
-
         return instance;
     }
 
@@ -26,7 +25,8 @@ public class CartManager {
 
         for (CartItem item : items) {
 
-            if (item.getProduct().getId() == product.getId()) {
+            if (item.getProduct().getId() == product.getId()
+                    && !item.hasCustomOverrides()) {
 
                 item.setQuantity(
                         item.getQuantity() + quantity
@@ -36,9 +36,7 @@ public class CartManager {
             }
         }
 
-        items.add(
-                new CartItem(product, quantity)
-        );
+        items.add(new CartItem(product, quantity));
     }
 
     public List<CartItem> getItems() {
@@ -69,8 +67,8 @@ public class CartManager {
 
     public void removeProduct(int productId) {
 
-        items.removeIf(
-                item -> item.getProduct().getId() == productId
+        items.removeIf(item ->
+                item.getProduct().getId() == productId
         );
     }
 

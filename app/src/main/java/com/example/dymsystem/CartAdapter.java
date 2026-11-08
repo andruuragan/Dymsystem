@@ -1,3 +1,4 @@
+
 package com.example.dymsystem;
 
 import android.content.Context;
@@ -9,25 +10,32 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.List;
 
-public class CartAdapter
-        extends RecyclerView.Adapter<CartAdapter.CartViewHolder> {
+public class CartAdapter extends RecyclerView.Adapter<CartAdapter.CartViewHolder> {
+
+    public interface OnEditClickListener {
+        void onEditClick(CartItem item);
+    }
 
     private final Context context;
     private final List<CartItem> items;
     private final Runnable onCartChanged;
+    private final OnEditClickListener onEditClick;
 
     public CartAdapter(
             Context context,
             List<CartItem> items,
-            Runnable onCartChanged
+            Runnable onCartChanged,
+            OnEditClickListener onEditClick
     ) {
         this.context = context;
         this.items = items;
         this.onCartChanged = onCartChanged;
+        this.onEditClick = onEditClick;
     }
 
     @NonNull
@@ -36,13 +44,8 @@ public class CartAdapter
             @NonNull ViewGroup parent,
             int viewType
     ) {
-
         View view = LayoutInflater.from(context)
-                .inflate(
-                        R.layout.item_cart,
-                        parent,
-                        false
-                );
+                .inflate(R.layout.item_cart, parent, false);
 
         return new CartViewHolder(view);
     }
@@ -52,87 +55,91 @@ public class CartAdapter
             @NonNull CartViewHolder holder,
             int position
     ) {
-
         CartItem cartItem = items.get(position);
-        Product product = cartItem.getProduct();
 
-        holder.textProductName.setText(
-                product.getName()
-        );
-
-
+        holder.textProductName.setText(cartItem.getName());
 
         holder.textProductPrice.setText(
-                String.format(
-                        "%.0f грн / шт.",
-                        product.getPrice()
-                )
+                String.format("%.0f грн / шт.", cartItem.getPrice())
         );
 
         holder.textQuantity.setText(
-                String.valueOf(
-                        cartItem.getQuantity()
-                )
+                String.valueOf(cartItem.getQuantity())
         );
 
-        updateItemTotal(
-                holder,
-                cartItem
-        );
+        updateItemTotal(holder, cartItem);
 
         // Уменьшить количество
         holder.buttonMinus.setOnClickListener(v -> {
+            int currentPosition = holder.getBindingAdapterPosition();
 
-            int quantity =
-                    cartItem.getQuantity();
+            if (currentPosition == RecyclerView.NO_POSITION) {
+                return;
+            }
 
-            if (quantity > 1) {
+            CartItem item = items.get(currentPosition);
 
-                cartItem.setQuantity(
-                        quantity - 1
-                );
+            if (item.getQuantity() > 1) {
+                item.setQuantity(item.getQuantity() - 1);
 
-                notifyItemChanged(position);
-
+                notifyItemChanged(currentPosition);
                 onCartChanged.run();
             }
         });
 
         // Увеличить количество
         holder.buttonPlus.setOnClickListener(v -> {
-
-            cartItem.setQuantity(
-                    cartItem.getQuantity() + 1
-            );
-
-            notifyItemChanged(position);
-
-            onCartChanged.run();
-        });
-
-        // Удалить позицию
-        holder.buttonRemove.setOnClickListener(v -> {
-
-            int currentPosition =
-                    holder.getBindingAdapterPosition();
+            int currentPosition = holder.getBindingAdapterPosition();
 
             if (currentPosition == RecyclerView.NO_POSITION) {
                 return;
             }
 
-            CartItem item =
-                    items.get(currentPosition);
+            CartItem item = items.get(currentPosition);
 
-            new androidx.appcompat.app.AlertDialog.Builder(context)
+            item.setQuantity(item.getQuantity() + 1);
+
+            notifyItemChanged(currentPosition);
+            onCartChanged.run();
+        });
+
+        // Редактировать товар
+        holder.buttonEdit.setOnClickListener(v -> {
+            int currentPosition = holder.getBindingAdapterPosition();
+
+            if (currentPosition == RecyclerView.NO_POSITION) {
+                return;
+            }
+
+            onEditClick.onEditClick(items.get(currentPosition));
+        });
+
+        // Удалить позицию
+        holder.buttonRemove.setOnClickListener(v -> {
+            int currentPosition = holder.getBindingAdapterPosition();
+
+            if (currentPosition == RecyclerView.NO_POSITION) {
+                return;
+            }
+
+            CartItem item = items.get(currentPosition);
+
+            new AlertDialog.Builder(context)
                     .setTitle("Удалить товар?")
-                    .setMessage(item.getProduct().getName())
+                    .setMessage(item.getName())
                     .setNegativeButton("Отмена", null)
                     .setPositiveButton("Удалить", (dialog, which) -> {
 
-                        items.remove(currentPosition);
+                        int positionToRemove =
+                                holder.getBindingAdapterPosition();
 
-                        notifyItemRemoved(currentPosition);
+                        if (positionToRemove == RecyclerView.NO_POSITION) {
+                            return;
+                        }
 
+                        items.remove(positionToRemove);
+
+                        notifyItemRemoved(positionToRemove);
                         onCartChanged.run();
                     })
                     .show();
@@ -143,12 +150,8 @@ public class CartAdapter
             CartViewHolder holder,
             CartItem cartItem
     ) {
-
         holder.textItemTotal.setText(
-                String.format(
-                        "%.0f грн",
-                        cartItem.getTotal()
-                )
+                String.format("%.0f грн", cartItem.getTotal())
         );
     }
 
@@ -157,11 +160,9 @@ public class CartAdapter
         return items.size();
     }
 
-    static class CartViewHolder
-            extends RecyclerView.ViewHolder {
+    static class CartViewHolder extends RecyclerView.ViewHolder {
 
         TextView textProductName;
-
         TextView textProductPrice;
         TextView textQuantity;
         TextView textItemTotal;
@@ -169,51 +170,35 @@ public class CartAdapter
         Button buttonMinus;
         Button buttonPlus;
 
+        ImageButton buttonEdit;
         ImageButton buttonRemove;
 
-        public CartViewHolder(
-                @NonNull View itemView
-        ) {
+        public CartViewHolder(@NonNull View itemView) {
             super(itemView);
 
             textProductName =
-                    itemView.findViewById(
-                            R.id.textCartProductName
-                    );
-
-
-
-
+                    itemView.findViewById(R.id.textCartProductName);
 
             textProductPrice =
-                    itemView.findViewById(
-                            R.id.textCartProductPrice
-                    );
+                    itemView.findViewById(R.id.textCartProductPrice);
 
             textQuantity =
-                    itemView.findViewById(
-                            R.id.textCartQuantity
-                    );
+                    itemView.findViewById(R.id.textCartQuantity);
 
             textItemTotal =
-                    itemView.findViewById(
-                            R.id.textCartItemTotal
-                    );
+                    itemView.findViewById(R.id.textCartItemTotal);
 
             buttonMinus =
-                    itemView.findViewById(
-                            R.id.buttonCartMinus
-                    );
+                    itemView.findViewById(R.id.buttonCartMinus);
 
             buttonPlus =
-                    itemView.findViewById(
-                            R.id.buttonCartPlus
-                    );
+                    itemView.findViewById(R.id.buttonCartPlus);
+
+            buttonEdit =
+                    itemView.findViewById(R.id.buttonEditCartItem);
 
             buttonRemove =
-                    itemView.findViewById(
-                            R.id.buttonRemoveCartItem
-                    );
+                    itemView.findViewById(R.id.buttonRemoveCartItem);
         }
     }
 }

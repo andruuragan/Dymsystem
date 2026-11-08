@@ -1,31 +1,24 @@
+
 package com.example.dymsystem;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.ImageButton;
 import android.widget.TextView;
+import android.widget.EditText;
+import android.widget.Toast;
+import android.content.ContentValues;
+import android.database.sqlite.SQLiteDatabase;
+import android.media.MediaScannerConnection;
+import android.os.Environment;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
-import androidx.activity.OnBackPressedCallback;
-import android.text.Editable;
-import android.text.TextWatcher;
-import android.widget.EditText;
-import android.content.ContentValues;
-import android.database.sqlite.SQLiteDatabase;
-import android.widget.Toast;
-
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-import android.media.MediaScannerConnection;
-import android.os.Environment;
-import android.widget.Toast;
 
 import org.dhatim.fastexcel.Workbook;
 import org.dhatim.fastexcel.Worksheet;
@@ -42,19 +35,54 @@ public class CartActivity extends AppCompatActivity {
     private TextView textCartTotal;
 
     private CartAdapter cartAdapter;
+
     private EditText editCartDiscount;
     private EditText editCartInvoiceName;
-
     private EditText editCartClient;
+
     private String selectedClientName;
 
+    private ActivityResultLauncher<Intent> editCartItemLauncher;
+
+    private CartItem editingCartItem;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        setContentView(R.layout.activity_cart);
+        // Получение результата редактирования товара
+        editCartItemLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
 
+                    if (result.getResultCode() == RESULT_OK
+                            && result.getData() != null
+                            && editingCartItem != null) {
+
+                        Intent data = result.getData();
+
+                        String newName = data.getStringExtra(
+                                EditCartItemActivity.EXTRA_NAME
+                        );
+
+                        double newPrice = data.getDoubleExtra(
+                                EditCartItemActivity.EXTRA_PRICE,
+                                editingCartItem.getPrice()
+                        );
+
+                        editingCartItem.setCustomName(newName);
+                        editingCartItem.setCustomPrice(newPrice);
+
+                        cartAdapter.notifyDataSetChanged();
+
+                        updateCartTotal();
+                    }
+
+                    editingCartItem = null;
+                }
+        );
+
+        setContentView(R.layout.activity_cart);
 
         if (getIntent().getBooleanExtra("start_new_invoice", false)) {
             CartManager.getInstance().clear();
@@ -70,8 +98,6 @@ public class CartActivity extends AppCompatActivity {
             editCartClient.setText(selectedClientName);
         }
 
-
-
         ImageButton buttonBackCart =
                 findViewById(R.id.buttonBackCart);
 
@@ -80,6 +106,7 @@ public class CartActivity extends AppCompatActivity {
 
         textCartTotal =
                 findViewById(R.id.textCartTotal);
+
         editCartDiscount =
                 findViewById(R.id.editCartDiscount);
 
@@ -87,7 +114,7 @@ public class CartActivity extends AppCompatActivity {
                 findViewById(R.id.editCartInvoiceName);
 
         editCartDiscount.addTextChangedListener(
-                new TextWatcher() {
+                new android.text.TextWatcher() {
 
                     @Override
                     public void beforeTextChanged(
@@ -110,7 +137,7 @@ public class CartActivity extends AppCompatActivity {
 
                     @Override
                     public void afterTextChanged(
-                            Editable s
+                            android.text.Editable s
                     ) {
                     }
                 }
@@ -136,7 +163,8 @@ public class CartActivity extends AppCompatActivity {
         cartAdapter = new CartAdapter(
                 this,
                 CartManager.getInstance().getItems(),
-                this::updateCartTotal
+                this::updateCartTotal,
+                this::openEditCartItem
         );
 
         recyclerCart.setAdapter(cartAdapter);
@@ -145,6 +173,7 @@ public class CartActivity extends AppCompatActivity {
 
         // Добавить товар
         buttonAddCartProduct.setOnClickListener(v -> {
+
             Intent intent = new Intent(
                     CartActivity.this,
                     ProductSelectionActivity.class
@@ -153,13 +182,13 @@ public class CartActivity extends AppCompatActivity {
             intent.putExtra("opened_from_cart", true);
 
             startActivity(intent);
-
         });
 
         // Очистить корзину
         buttonClearCart.setOnClickListener(v -> {
 
             if (CartManager.getInstance().getItems().isEmpty()) {
+
                 Toast.makeText(
                         this,
                         "Накладная уже пуста",
@@ -184,7 +213,7 @@ public class CartActivity extends AppCompatActivity {
                     .show();
         });
 
-        // Сохранить
+        // Сохранить накладную
         buttonSaveCart.setOnClickListener(v -> {
 
             long invoiceId = saveInvoiceToDatabase();
@@ -200,6 +229,29 @@ public class CartActivity extends AppCompatActivity {
                 ).show();
             }
         });
+    }
+
+    // Открыть экран редактирования выбранной позиции
+    private void openEditCartItem(CartItem item) {
+
+        editingCartItem = item;
+
+        Intent intent = new Intent(
+                CartActivity.this,
+                EditCartItemActivity.class
+        );
+
+        intent.putExtra(
+                EditCartItemActivity.EXTRA_NAME,
+                item.getName()
+        );
+
+        intent.putExtra(
+                EditCartItemActivity.EXTRA_PRICE,
+                item.getPrice()
+        );
+
+        editCartItemLauncher.launch(intent);
     }
 
     private void updateCartTotal() {
@@ -218,13 +270,11 @@ public class CartActivity extends AppCompatActivity {
 
             try {
 
-                discount =
-                        Double.parseDouble(
-                                discountText.replace(",", ".")
-                        );
+                discount = Double.parseDouble(
+                        discountText.replace(",", ".")
+                );
 
             } catch (NumberFormatException e) {
-
                 discount = 0;
             }
         }
@@ -242,6 +292,7 @@ public class CartActivity extends AppCompatActivity {
 
         textCartTotal.setText(
                 String.format(
+                        Locale.getDefault(),
                         "Итого: %.0f грн",
                         finalTotal
                 )
@@ -262,13 +313,14 @@ public class CartActivity extends AppCompatActivity {
         if (selectedClientName != null && editCartClient != null) {
             editCartClient.setText(selectedClientName);
         }
-
     }
+
     private long saveInvoiceToDatabase() {
 
         CartManager cartManager = CartManager.getInstance();
 
         if (cartManager.getItems().isEmpty()) {
+
             Toast.makeText(
                     this,
                     "Корзина пуста",
@@ -283,27 +335,38 @@ public class CartActivity extends AppCompatActivity {
         double discount = 0;
 
         String discountText =
-                editCartDiscount.getText().toString().trim();
+                editCartDiscount.getText()
+                        .toString()
+                        .trim();
 
         if (!discountText.isEmpty()) {
+
             try {
+
                 discount = Double.parseDouble(
                         discountText.replace(",", ".")
                 );
+
             } catch (NumberFormatException ignored) {
             }
         }
 
-        if (discount < 0) discount = 0;
-        if (discount > 100) discount = 100;
+        if (discount < 0) {
+            discount = 0;
+        }
+
+        if (discount > 100) {
+            discount = 100;
+        }
 
         double total =
                 subtotal - (subtotal * discount / 100);
 
-        // Используем поле класса editCartClient
-
         String client =
-                editCartClient.getText().toString().trim();
+                editCartClient.getText()
+                        .toString()
+                        .trim();
+
         String invoiceName =
                 editCartInvoiceName.getText()
                         .toString()
@@ -327,68 +390,35 @@ public class CartActivity extends AppCompatActivity {
 
         try {
 
-            // Создаём накладную
             ContentValues invoiceValues =
                     new ContentValues();
 
-            invoiceValues.put(
-                    "created_at",
-                    createdAt
-            );
+            invoiceValues.put("created_at", createdAt);
 
             if (client.isEmpty()) {
                 invoiceValues.putNull("client");
             } else {
-                invoiceValues.put(
-                        "client",
-                        client
-                );
+                invoiceValues.put("client", client);
             }
 
             if (invoiceName.isEmpty()) {
                 invoiceValues.putNull("name");
             } else {
-                invoiceValues.put(
-                        "name",
-                        invoiceName
-                );
+                invoiceValues.put("name", invoiceName);
             }
 
+            invoiceValues.put("discount", discount);
+            invoiceValues.put("subtotal", subtotal);
+            invoiceValues.put("total", total);
 
-
-            invoiceValues.put(
-                    "discount",
-                    discount
-            );
-
-            invoiceValues.put(
-                    "subtotal",
-                    subtotal
-            );
-
-            invoiceValues.put(
-                    "total",
-                    total
-            );
-
-
-
-// Если клиент указан — добавляем его в таблицу clients,
-// если такого клиента там ещё нет
+            // Добавляем клиента, если его ещё нет
             if (!client.isEmpty()) {
 
                 ContentValues clientValues =
                         new ContentValues();
 
-                clientValues.put(
-                        "name",
-                        client
-                );
-
-                clientValues.put(
-                        "created_at",
-                        createdAt
-                );
+                clientValues.put("name", client);
+                clientValues.put("created_at", createdAt);
 
                 db.insertWithOnConflict(
                         "clients",
@@ -398,54 +428,38 @@ public class CartActivity extends AppCompatActivity {
                 );
             }
 
-// Создаём накладную
+            // Создаём накладную
             invoiceId = db.insertOrThrow(
                     "invoices",
                     null,
                     invoiceValues
             );
 
-
-
-
             // Добавляем товары
             for (CartItem item : cartManager.getItems()) {
 
-                Product product =
-                        item.getProduct();
+                Product product = item.getProduct();
 
                 ContentValues itemValues =
                         new ContentValues();
 
-                itemValues.put(
-                        "invoice_id",
-                        invoiceId
-                );
+                itemValues.put("invoice_id", invoiceId);
+                itemValues.put("product_id", product.getId());
 
-                itemValues.put(
-                        "product_id",
-                        product.getId()
-                );
-
+                // Сохраняем индивидуальное название
                 itemValues.put(
                         "product_name",
-                        product.getName()
+                        item.getName()
                 );
 
+                // Сохраняем индивидуальную цену
                 itemValues.put(
                         "price",
-                        product.getPrice()
+                        item.getPrice()
                 );
 
-                itemValues.put(
-                        "quantity",
-                        item.getQuantity()
-                );
-
-                itemValues.put(
-                        "total",
-                        item.getTotal()
-                );
+                itemValues.put("quantity", item.getQuantity());
+                itemValues.put("total", item.getTotal());
 
                 db.insertOrThrow(
                         "invoice_items",
@@ -465,17 +479,20 @@ public class CartActivity extends AppCompatActivity {
     }
 
     private void saveInvoiceToExcel(long invoiceId) {
+
         try {
 
             CartManager cartManager =
                     CartManager.getInstance();
 
             if (cartManager.getItems().isEmpty()) {
+
                 Toast.makeText(
                         this,
                         "Корзина пуста",
                         Toast.LENGTH_SHORT
                 ).show();
+
                 return;
             }
 
@@ -488,18 +505,14 @@ public class CartActivity extends AppCompatActivity {
                 invoiceName = "Накладная";
             }
 
-// Убираем символы, которые нельзя использовать в имени файла
             invoiceName = invoiceName.replaceAll(
                     "[\\\\/:*?\"<>|]",
                     "_"
             );
 
             String fileName =
-                    invoiceId + "_" +
-                            invoiceName +
-                            ".xlsx";
+                    invoiceId + "_" + invoiceName + ".xlsx";
 
-            // Папка Documents
             File folder =
                     Environment.getExternalStoragePublicDirectory(
                             Environment.DIRECTORY_DOCUMENTS
@@ -509,8 +522,7 @@ public class CartActivity extends AppCompatActivity {
                 folder.mkdirs();
             }
 
-            File file =
-                    new File(folder, fileName);
+            File file = new File(folder, fileName);
 
             FileOutputStream fos =
                     new FileOutputStream(file);
@@ -534,33 +546,18 @@ public class CartActivity extends AppCompatActivity {
                             Locale.getDefault()
                     ).format(new Date());
 
-            ws.value(
-                    2,
-                    0,
-                    "Дата: " + date
-            );
+            ws.value(2, 0, "Дата: " + date);
 
             // Клиент
-
-
             String client =
-                    editCartClient
-                            .getText()
+                    editCartClient.getText()
                             .toString()
                             .trim();
 
             if (client.isEmpty()) {
-                ws.value(
-                        2,
-                        2,
-                        "Клієнт: __________________"
-                );
+                ws.value(2, 2, "Клієнт: __________________");
             } else {
-                ws.value(
-                        2,
-                        2,
-                        "Клієнт: " + client
-                );
+                ws.value(2, 2, "Клієнт: " + client);
             }
 
             ws.range(2, 2, 2, 3).merge();
@@ -591,126 +588,71 @@ public class CartActivity extends AppCompatActivity {
                 CartItem item =
                         cartManager.getItems().get(i);
 
-                Product product =
-                        item.getProduct();
+                ws.value(row, 0, i + 1);
 
-                ws.value(
-                        row,
-                        0,
-                        i + 1
-                );
+                // Индивидуальное название
+                ws.value(row, 1, item.getName());
 
-                ws.value(
-                        row,
-                        1,
-                        product.getName()
-                );
+                // Индивидуальная цена
+                ws.value(row, 2, item.getPrice());
 
-                ws.value(
-                        row,
-                        2,
-                        product.getPrice()
-                );
+                ws.value(row, 3, item.getQuantity());
 
-                ws.value(
-                        row,
-                        3,
-                        item.getQuantity()
-                );
-
-                int excelRow =
-                        row + 1;
+                int excelRow = row + 1;
 
                 ws.formula(
                         row,
                         4,
-                        "C" + excelRow +
-                                "*D" + excelRow
+                        "C" + excelRow + "*D" + excelRow
                 );
 
                 row++;
             }
 
-            // Диапазоны таблицы
-            int firstItemExcelRow =
-                    startRow + 2;
+            int firstItemExcelRow = startRow + 2;
+            int lastItemExcelRow = row;
 
-            int lastItemExcelRow =
-                    row;
-
-            ws.range(
-                            startRow + 1,
-                            0,
-                            row - 1,
-                            0
-                    ).style()
+            ws.range(startRow + 1, 0, row - 1, 0)
+                    .style()
                     .horizontalAlignment("center")
                     .set();
 
-            ws.range(
-                            startRow + 1,
-                            2,
-                            row - 1,
-                            2
-                    ).style()
+            ws.range(startRow + 1, 2, row - 1, 2)
+                    .style()
                     .horizontalAlignment("center")
                     .set();
 
-            ws.range(
-                            startRow + 1,
-                            3,
-                            row - 1,
-                            3
-                    ).style()
+            ws.range(startRow + 1, 3, row - 1, 3)
+                    .style()
                     .horizontalAlignment("center")
                     .set();
 
-            ws.range(
-                            startRow + 1,
-                            4,
-                            row - 1,
-                            4
-                    ).style()
+            ws.range(startRow + 1, 4, row - 1, 4)
+                    .style()
                     .horizontalAlignment("center")
                     .set();
 
-            ws.range(
-                            startRow,
-                            0,
-                            row - 1,
-                            4
-                    ).style()
+            ws.range(startRow, 0, row - 1, 4)
+                    .style()
                     .borderStyle("thin")
                     .set();
 
             // Итого
             row++;
 
-            ws.value(
-                    row,
-                    1,
-                    "Разом:"
-            );
+            ws.value(row, 1, "Разом:");
 
-            int totalExcelRow =
-                    row + 1;
+            int totalExcelRow = row + 1;
 
             ws.formula(
                     row,
                     4,
-                    "SUM(E" +
-                            firstItemExcelRow +
-                            ":E" +
-                            lastItemExcelRow +
-                            ")"
+                    "SUM(E" + firstItemExcelRow +
+                            ":E" + lastItemExcelRow + ")"
             );
 
-            ws.range(
-                            row,
-                            1,
-                            row,
-                            4
-                    ).style()
+            ws.range(row, 1, row, 4)
+                    .style()
                     .bold()
                     .borderStyle("thin")
                     .set();
@@ -721,16 +663,14 @@ public class CartActivity extends AppCompatActivity {
             try {
 
                 String discountText =
-                        editCartDiscount
-                                .getText()
+                        editCartDiscount.getText()
                                 .toString()
                                 .trim();
 
                 if (!discountText.isEmpty()) {
-                    discount =
-                            Double.parseDouble(
-                                    discountText.replace(",", ".")
-                            );
+                    discount = Double.parseDouble(
+                            discountText.replace(",", ".")
+                    );
                 }
 
             } catch (Exception ignored) {
@@ -748,64 +688,37 @@ public class CartActivity extends AppCompatActivity {
 
                 row++;
 
-                int discountExcelRow =
-                        row + 1;
+                int discountExcelRow = row + 1;
 
-                ws.value(
-                        row,
-                        1,
-                        "Знижка в %:"
-                );
-
-                ws.value(
-                        row,
-                        3,
-                        discount
-                );
+                ws.value(row, 1, "Знижка в %:");
+                ws.value(row, 3, discount);
 
                 ws.formula(
                         row,
                         4,
-                        "E" +
-                                totalExcelRow +
-                                "*D" +
-                                discountExcelRow +
-                                "/100"
+                        "E" + totalExcelRow +
+                                "*D" + discountExcelRow + "/100"
                 );
 
-                ws.range(
-                                row,
-                                1,
-                                row,
-                                4
-                        ).style()
+                ws.range(row, 1, row, 4)
+                        .style()
                         .bold()
                         .borderStyle("thin")
                         .set();
 
                 row++;
 
-                ws.value(
-                        row,
-                        1,
-                        "Разом зі знижкою:"
-                );
+                ws.value(row, 1, "Разом зі знижкою:");
 
                 ws.formula(
                         row,
                         4,
-                        "E" +
-                                totalExcelRow +
-                                "-E" +
-                                discountExcelRow
+                        "E" + totalExcelRow +
+                                "-E" + discountExcelRow
                 );
 
-                ws.range(
-                                row,
-                                1,
-                                row,
-                                4
-                        ).style()
+                ws.range(row, 1, row, 4)
+                        .style()
                         .bold()
                         .borderStyle("thin")
                         .set();
@@ -823,17 +736,14 @@ public class CartActivity extends AppCompatActivity {
 
             MediaScannerConnection.scanFile(
                     this,
-                    new String[]{
-                            file.getAbsolutePath()
-                    },
+                    new String[]{file.getAbsolutePath()},
                     null,
                     null
             );
 
             Toast.makeText(
                     this,
-                    "Excel сохранён:\n" +
-                            file.getAbsolutePath(),
+                    "Excel сохранён:\n" + file.getAbsolutePath(),
                     Toast.LENGTH_LONG
             ).show();
 
@@ -843,8 +753,7 @@ public class CartActivity extends AppCompatActivity {
 
             Toast.makeText(
                     this,
-                    "Ошибка Excel:\n" +
-                            e.getMessage(),
+                    "Ошибка Excel:\n" + e.getMessage(),
                     Toast.LENGTH_LONG
             ).show();
         }
