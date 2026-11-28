@@ -44,6 +44,14 @@ public class ProductSelectionActivity extends AppCompatActivity {
                         false
                 );
 
+        // Восстанавливаем фильтры из общего состояния приложения
+        selectedChimneyType = CatalogFilterState.selectedChimneyType;
+        selectedGrade = CatalogFilterState.selectedGrade;
+        selectedThickness = CatalogFilterState.selectedThickness;
+        selectedCasing = CatalogFilterState.selectedCasing;
+        selectedDiameter = CatalogFilterState.selectedDiameter;
+        selectedType = CatalogFilterState.selectedType;
+
         ImageButton buttonBackToMain =
                 findViewById(R.id.buttonBackToMain);
 
@@ -167,6 +175,17 @@ public class ProductSelectionActivity extends AppCompatActivity {
         );
 
         recyclerProducts.setAdapter(productAdapter);
+
+// Применяем сохранённые фильтры к каталогу
+        applyFilters(
+                selectedChimneyType,
+                selectedGrade,
+                selectedThickness,
+                selectedCasing,
+                selectedDiameter,
+                selectedType
+        );
+
         updateCartButton();
     }
     private void updateCartButton() {
@@ -367,6 +386,13 @@ public class ProductSelectionActivity extends AppCompatActivity {
                     selectedDiameter,
                     selectedType
             );
+            // Сохраняем выбор для следующих открытий каталога
+            CatalogFilterState.selectedChimneyType = selectedChimneyType;
+            CatalogFilterState.selectedGrade = selectedGrade;
+            CatalogFilterState.selectedThickness = selectedThickness;
+            CatalogFilterState.selectedCasing = selectedCasing;
+            CatalogFilterState.selectedDiameter = selectedDiameter;
+            CatalogFilterState.selectedType = selectedType;
 
             dialog.dismiss();
         });
@@ -380,6 +406,8 @@ public class ProductSelectionActivity extends AppCompatActivity {
             selectedCasing = "Все";
             selectedDiameter = "Все";
             selectedType = "Все";
+
+            CatalogFilterState.reset();
 
             // Скидаємо всі списки у відкритому вікні
             spinnerFilter1.setSelection(0);

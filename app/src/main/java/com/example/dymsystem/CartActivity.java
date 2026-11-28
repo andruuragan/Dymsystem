@@ -11,6 +11,7 @@ import android.content.ContentValues;
 import android.database.sqlite.SQLiteDatabase;
 import android.media.MediaScannerConnection;
 import android.os.Environment;
+import androidx.activity.OnBackPressedCallback;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -45,6 +46,7 @@ public class CartActivity extends AppCompatActivity {
     private ActivityResultLauncher<Intent> editCartItemLauncher;
 
     private CartItem editingCartItem;
+    private boolean startedFromClient;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -83,6 +85,21 @@ public class CartActivity extends AppCompatActivity {
         );
 
         setContentView(R.layout.activity_cart);
+
+        getOnBackPressedDispatcher().addCallback(
+                this,
+                new OnBackPressedCallback(true) {
+                    @Override
+                    public void handleOnBackPressed() {
+                        handleBackNavigation();
+                    }
+                }
+        );
+
+        startedFromClient = getIntent().getBooleanExtra(
+                "start_new_invoice",
+                false
+        );
 
         if (getIntent().getBooleanExtra("start_new_invoice", false)) {
             CartManager.getInstance().clear();
@@ -153,7 +170,7 @@ public class CartActivity extends AppCompatActivity {
                 findViewById(R.id.buttonSaveCart);
 
         // Кнопка назад
-        buttonBackCart.setOnClickListener(v -> finish());
+        buttonBackCart.setOnClickListener(v -> handleBackNavigation());
 
         // Список корзины
         recyclerCart.setLayoutManager(
@@ -229,6 +246,25 @@ public class CartActivity extends AppCompatActivity {
                 ).show();
             }
         });
+    }
+
+    private void handleBackNavigation() {
+
+        if (startedFromClient) {
+
+            Intent intent = new Intent(
+                    CartActivity.this,
+                    ProductSelectionActivity.class
+            );
+
+            intent.putExtra("opened_from_cart", true);
+
+            startActivity(intent);
+
+        } else {
+
+            finish();
+        }
     }
 
     // Открыть экран редактирования выбранной позиции

@@ -91,6 +91,10 @@ public class ClientAdapter
             holder.buttonCreateInvoice.setVisibility(View.VISIBLE);
 
             holder.buttonCreateInvoice.setOnClickListener(v -> {
+
+                // Новая накладная для клиента — сбрасываем фильтры
+                CatalogFilterState.reset();
+
                 Intent intent = new Intent(context, CartActivity.class);
 
                 intent.putExtra("start_new_invoice", true);

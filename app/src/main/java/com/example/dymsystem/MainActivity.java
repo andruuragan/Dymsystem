@@ -40,6 +40,9 @@ public class MainActivity extends AppCompatActivity {
         // на кнопку "СОЗДАТЬ НАКЛАДНУЮ"
         findViewById(R.id.cardCreateInvoice).setOnClickListener(v -> {
 
+            // Новая накладная — начинаем с чистых фильтров
+            CatalogFilterState.reset();
+
             Intent intent = new Intent(
                     MainActivity.this,
                     ProductSelectionActivity.class
